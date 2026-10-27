@@ -46,7 +46,7 @@ app.use((req, res, next) => {
 
   // ASP.NET Core MVC mimarisindeki ViewComponent motorunu şablonlara bağla (@Component.Invoke)
   const componentManager = new ViewComponentManager(viewsDir, res.locals);
-  componentManager.register(new QuickStatsViewComponent());
+  componentManager.register(new QuickStatsViewComponent()); //viewcomponent 
   componentManager.register(new RecentActivityViewComponent());
   res.locals.Component = componentManager;
 
