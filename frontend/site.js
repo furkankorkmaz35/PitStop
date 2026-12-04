@@ -1,4 +1,5 @@
 import { initCatalogLiveSearch } from './catalogLiveSearch.js';
+import { initMaintenanceLiveDb } from './maintenanceLiveDb.js';
 // Shared navigation enhancement; normal links and server-rendered MVC pages stay intact.
 const header = document.querySelector('.top');
 const toggle = header?.querySelector('.menu-toggle');
@@ -35,3 +36,6 @@ if (header && toggle && nav) {
 
 // İleri Web Programlama: Katalog sayfasında sayfa yenilenmeden canlı arama / filtrelemeyi başlat
 initCatalogLiveSearch();
+
+// Canlı SQLite veritabanı izleyici ve CRUD silme onayı
+initMaintenanceLiveDb();

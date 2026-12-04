@@ -1,28 +1,23 @@
 <!--
   PARTIAL VIEW: _UserLogCard.ejs
   Mimari Rol: PartialView (Kısmi Görünüm)
-  
-  PartialView Mantığı:
-  Bu kısmi görünüm, kendisine parametre olarak iletilen `model` (veya `log`) nesnesini
-  standart bir kart düzeninde formatlar.
-  
-  Kullanım Senaryoları (Farklı sayfalarda uygun kullanım):
-  1. /Maintenance/Logs (Bakım Kayıtları Sayfası): Kullanıcıların site üzerinden doğrudan eklediği
-     tüm bakım işlemlerini listelemek için döngü içinde çağrılır.
-  2. /Vehicle/Detail (Araç Detay Sayfası): İncelenen araca ait kullanıcıların girdiği bakım deneyimlerini
-     aracın kendi detay sayfasında göstermek için çağrılır.
-  
+
+  Canlı SQLite veritabanındaki (`user_maintenance_logs`) bir kullanıcı bakım kaydını
+  standart kart düzeninde gösterir ve doğrudan GÜNCELLE (Edit), SİL (Delete) ve PDF
+  işlemlerini sunar.
+
   Çağrılma Şekli (HtmlHelper ile):
   Html.Partial('partials/_UserLogCard', log)
 -->
 <%
   const item = typeof log !== 'undefined' ? log : (typeof model !== 'undefined' ? model : {});
 %>
-<article class="partial-view user-log-card card" style="display: flex; flex-direction: column; gap: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); padding: var(--space-5); position: relative; transition: border-color var(--motion-fast);">
-    <header class="user-log-card__header" style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: var(--space-2);">
+<article class="partial-view user-log-card card" data-log-id="<%= item.id %>">
+    <header class="user-log-card__header">
         <div>
-            <div style="display: flex; align-items: center; gap: var(--space-2); margin-bottom: 4px;">
+            <div class="user-log-card__badges">
                 <span class="tag tag--accent" style="font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.05em;">Kullanıcı Katkısı</span>
+                <span class="tag db-id-tag" title="Canlı SQLite Birincil Anahtar (Primary Key)">DB #<%= item.id %></span>
                 <time datetime="<%= item.date %>" class="muted" style="font-size: var(--text-xs);"><%= item.date %></time>
                 <span class="muted" style="font-size: var(--text-xs);">· <%= item.author || 'Sürücü' %></span>
             </div>
@@ -34,7 +29,7 @@
         </div>
     </header>
 
-    <div class="user-log-card__body" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--color-raised); border-radius: var(--radius-sm); font-size: var(--text-xs);">
+    <div class="user-log-card__body">
         <div>
             <span class="muted" style="display: block; margin-bottom: 2px;">Yapılan İşlem:</span>
             <strong style="color: var(--color-text); font-size: var(--text-sm);"><%= item.operation %></strong>
@@ -50,8 +45,28 @@
     </div>
 
     <% if (item.notes) { %>
-    <footer class="user-log-card__notes" style="border-top: 1px solid var(--color-border); padding-top: var(--space-3); font-size: var(--text-sm); color: var(--color-muted);">
+    <div class="user-log-card__notes">
         <p style="margin: 0; line-height: 1.5;"><strong style="color: var(--color-text); font-size: var(--text-xs);">Sürücü Yorumu:</strong> “<%= item.notes %>”</p>
-    </footer>
+    </div>
     <% } %>
+
+    <footer class="user-log-card__actions">
+        <span class="muted" style="font-size: 0.72rem;">
+            <% if (item.updatedAt) { %>
+                Son DB güncelleme: <strong><%= item.updatedAt %></strong>
+            <% } else { %>
+                SQLite canlı kayıt
+            <% } %>
+        </span>
+        <div class="user-log-card__buttons">
+            <a class="pdf-btn" href="/Maintenance/UserLogs/<%= item.id %>/pdf" target="_blank" title="<%= item.vehicle %> canlı kaydını PDF olarak çıkart">
+                <span class="pdf-icon" aria-hidden="true">PDF</span>
+                <span>Belge ↗</span>
+            </a>
+            <a class="button button--secondary button--sm" href="/Maintenance/Edit/<%= item.id %>">Düzenle</a>
+            <form action="/Maintenance/Delete/<%= item.id %>" method="POST" class="user-log-delete-form" data-delete-confirm="Bu bakım kaydını (#<%= item.id %> - <%= item.vehicle %>) canlı veritabanından kalıcı olarak silmek istediğinize emin misiniz?">
+                <button type="submit" class="button button--danger button--sm">Sil</button>
+            </form>
+        </div>
+    </footer>
 </article>

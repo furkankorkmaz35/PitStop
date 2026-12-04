@@ -1,103 +1,252 @@
 /**
  * @file userLogStore.js
- * @description Kullanıcı Veri Deposu (In-Memory Repository)
- * 
- * Bu sınıf, kullanıcının site üzerindeki formlar (HtmlHelpers ile oluşturulan) aracılığıyla
- * doğrudan girdiği bakım, onarım ve deneyim kayıtlarını hafızada tutar ve yönetir.
- * 
- * Veri Akışı Prensibi:
- * 1. Kullanıcı "/Maintenance/Create" sayfasından formu doldurur.
- * 2. Sunucu veriyi doğrular ve bu depoya kaydeder (`addUserLog`).
- * 3. Kullanıcı doğrudan "/Maintenance/Logs" veya "/Vehicle/Detail" sayfasına yönlendirilir
- *    ve girdiği verileri anında bu sayfalarda görebilir.
+ * @description Canlı SQLite Bakım Kaydı Deposu (SQLite Repository)
+ *
+ * Kullanıcının site üzerindeki formlar (HtmlHelpers) veya REST API aracılığıyla
+ * yaptığı tüm Ekleme (INSERT), Güncelleme (UPDATE) ve Silme (DELETE) işlemlerini
+ * doğrudan canlı SQLite veritabanına (`database/pitstop.sqlite` -> `user_maintenance_logs`)
+ * anlık olarak yazar ve okur.
  */
 
+import path from 'node:path';
+import { getDatabase, getDatabasePath } from '../services/database.js';
+
+function formatTodayDate() {
+  const now = new Date();
+  return `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`;
+}
+
+function formatLocalTimestamp(date = new Date()) {
+  const yyyy = date.getFullYear();
+  const mm = String(date.getMonth() + 1).padStart(2, '0');
+  const dd = String(date.getDate()).padStart(2, '0');
+  const hh = String(date.getHours()).padStart(2, '0');
+  const min = String(date.getMinutes()).padStart(2, '0');
+  const sec = String(date.getSeconds()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd} ${hh}:${min}:${sec}`;
+}
+
+/**
+ * SQLite satırını uygulama model nesnesine dönüştürür.
+ * @param {Object|undefined} row
+ * @returns {Object|null}
+ */
+function mapRowToLog(row) {
+  if (!row) return null;
+  return {
+    id: Number(row.id),
+    date: row.log_date,
+    vehicle: row.vehicle,
+    operation: row.operation,
+    part: row.part,
+    service: row.service,
+    cost: Number(row.cost) || 0,
+    notes: row.notes || '',
+    author: row.author || 'Ziyaretçi Sürücü',
+    createdAt: row.created_at,
+    updatedAt: row.updated_at
+  };
+}
+
 class UserLogStore {
-  constructor() {
-    // Başlangıç için örnek 1 adet kullanıcı katkısı (sistemdeki veri formatını göstermek için)
-    this.logs = [
-      {
-        id: 101,
-        date: '23.10.2026',
-        vehicle: 'Renault Megane 1.5 dCi',
-        operation: 'Triger Seti & Devirdaim Değişimi',
-        part: 'Gates Triger Kayış Seti ve Orijinal Pompa',
-        service: 'Özel Servis',
-        cost: 6200,
-        notes: '120.000 km ağır bakımı kapsamında yapıldı. Ses tamamen kesildi, motor çekişi gayet iyi.',
-        author: 'Topluluk Üyesi (Ahmet)',
-        createdAt: new Date('2026-10-23T14:30:00Z')
-      }
-    ];
-    this.nextId = 102;
+  /**
+   * Canlı SQLite veritabanındaki tüm kullanıcı bakım kayıtlarını en yeniden en eskiye döner.
+   * @returns {Array<Object>}
+   */
+  getAllUserLogs() {
+    const db = getDatabase();
+    const rows = db.prepare(`
+      SELECT id, log_date, vehicle, operation, part, service, cost, notes, author, created_at, updated_at
+      FROM user_maintenance_logs
+      ORDER BY id DESC
+    `).all();
+    return rows.map(mapRowToLog);
   }
 
   /**
-   * Sistemdeki tüm kullanıcı kayıtlarını en yeniden en eskiye sıralı olarak döner.
-   * @returns {Array} Kullanıcı bakım kayıtları dizisi
+   * ID değerine göre tekil bakım kaydını canlı SQLite veritabanından getirir.
+   * @param {number|string} id
+   * @returns {Object|null}
    */
-  getAllUserLogs() {
-    return [...this.logs];
+  getUserLogById(id) {
+    const numericId = Number.parseInt(id, 10);
+    if (!Number.isInteger(numericId) || numericId <= 0) return null;
+
+    const db = getDatabase();
+    const row = db.prepare(`
+      SELECT id, log_date, vehicle, operation, part, service, cost, notes, author, created_at, updated_at
+      FROM user_maintenance_logs
+      WHERE id = ?
+    `).get(numericId);
+    return mapRowToLog(row);
   }
 
   /**
    * En son eklenen N adet kullanıcı kaydını döner (ViewComponent'ler için kullanılır).
-   * @param {number} limit - Alınacak maksimum kayıt sayısı
-   * @returns {Array}
+   * @param {number} limit
+   * @returns {Array<Object>}
    */
   getRecentUserLogs(limit = 3) {
-    return [...this.logs].slice(0, limit);
+    const safeLimit = Math.max(1, Number.parseInt(limit, 10) || 3);
+    const db = getDatabase();
+    const rows = db.prepare(`
+      SELECT id, log_date, vehicle, operation, part, service, cost, notes, author, created_at, updated_at
+      FROM user_maintenance_logs
+      ORDER BY id DESC
+      LIMIT ?
+    `).all(safeLimit);
+    return rows.map(mapRowToLog);
   }
 
   /**
-   * Belirtilen marka ve modele ait kullanıcı bakım kayıtlarını filtreler.
-   * Araç detay sayfasında (/Vehicle/Detail) ilgili araca ait kullanıcı verilerini göstermek için kullanılır.
-   * @param {string} brand - Araç markası
-   * @param {string} model - Araç modeli
-   * @returns {Array} Eşleşen kullanıcı kayıtları
+   * Belirtilen marka ve modele ait kullanıcı bakım kayıtlarını canlı veritabanından filtreler.
+   * @param {string} brand
+   * @param {string} model
+   * @returns {Array<Object>}
    */
   getUserLogsByVehicle(brand = '', model = '') {
     const brandTerm = brand.trim().toLowerCase();
     const modelTerm = model.trim().toLowerCase();
+    const allLogs = this.getAllUserLogs();
 
-    return this.logs.filter(log => {
+    return allLogs.filter(log => {
       const v = log.vehicle.toLowerCase();
-      // Hem marka hem model içeren veya en azından model adı geçen kayıtları eşleştir
       return (brandTerm && v.includes(brandTerm) && modelTerm && v.includes(modelTerm)) ||
              (modelTerm && v.includes(modelTerm));
     });
   }
 
   /**
-   * Formdan (HtmlHelpers ile oluşturulan) gelen yeni bakım kaydını sisteme ekler.
-   * @param {Object} param0 - Form verileri
-   * @returns {Object} Yeni oluşturulan kayıt nesnesi
+   * EKLEME (INSERT): Yeni bakım kaydını doğrudan canlı SQLite veritabanına ekler.
+   * @param {Object} data
+   * @returns {Object} Veritabanına kaydedilen yeni kayıt
    */
   addUserLog({ vehicle, operation, part, service, cost, date, notes, author }) {
-    const now = new Date();
-    // Tarih girilmemişse bugünün tarihini GG.AA.YYYY formatında oluştur
-    const formattedDate = date && date.trim() 
-      ? date.trim() 
-      : `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`;
+    const db = getDatabase();
+    const timestamp = formatLocalTimestamp();
+    const formattedDate = date && String(date).trim()
+      ? String(date).trim()
+      : formatTodayDate();
 
-    const newLog = {
-      id: this.nextId++,
-      date: formattedDate,
-      vehicle: (vehicle || '').trim(),
-      operation: (operation || '').trim(),
-      part: (part || '').trim(),
-      service: (service || 'Özel Servis').trim(),
-      cost: Number(cost) || 0,
-      notes: (notes || '').trim() || 'Kullanıcı tarafından ek açıklama belirtilmedi.',
-      author: (author || 'Ziyaretçi Sürücü').trim(),
-      createdAt: now
+    const cleanVehicle = String(vehicle || '').trim();
+    const cleanOperation = String(operation || '').trim();
+    const cleanPart = String(part || '').trim();
+    const cleanService = String(service || 'Özel Servis').trim() || 'Özel Servis';
+    const cleanCost = Math.max(0, Math.round(Number(cost) || 0));
+    const cleanNotes = String(notes || '').trim() || 'Kullanıcı tarafından ek açıklama belirtilmedi.';
+    const cleanAuthor = String(author || 'Ziyaretçi Sürücü').trim() || 'Ziyaretçi Sürücü';
+
+    const result = db.prepare(`
+      INSERT INTO user_maintenance_logs (log_date, vehicle, operation, part, service, cost, notes, author, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      formattedDate,
+      cleanVehicle,
+      cleanOperation,
+      cleanPart,
+      cleanService,
+      cleanCost,
+      cleanNotes,
+      cleanAuthor,
+      timestamp,
+      timestamp
+    );
+
+    return this.getUserLogById(result.lastInsertRowid);
+  }
+
+  /**
+   * GÜNCELLEME (UPDATE): Mevcut bakım kaydını canlı SQLite veritabanında günceller.
+   * @param {number|string} id
+   * @param {Object} data
+   * @returns {Object|null} Güncellenen kayıt veya kayıt bulunamazsa null
+   */
+  updateUserLog(id, { vehicle, operation, part, service, cost, date, notes }) {
+    const existing = this.getUserLogById(id);
+    if (!existing) return null;
+
+    const db = getDatabase();
+    const timestamp = formatLocalTimestamp();
+    const formattedDate = date && String(date).trim()
+      ? String(date).trim()
+      : existing.date;
+
+    const cleanVehicle = String(vehicle || '').trim();
+    const cleanOperation = String(operation || '').trim();
+    const cleanPart = String(part || '').trim();
+    const cleanService = String(service || 'Özel Servis').trim() || 'Özel Servis';
+    const cleanCost = Math.max(0, Math.round(Number(cost) || 0));
+    const cleanNotes = String(notes || '').trim() || 'Kullanıcı tarafından ek açıklama belirtilmedi.';
+
+    db.prepare(`
+      UPDATE user_maintenance_logs
+      SET log_date = ?,
+          vehicle = ?,
+          operation = ?,
+          part = ?,
+          service = ?,
+          cost = ?,
+          notes = ?,
+          updated_at = ?
+      WHERE id = ?
+    `).run(
+      formattedDate,
+      cleanVehicle,
+      cleanOperation,
+      cleanPart,
+      cleanService,
+      cleanCost,
+      cleanNotes,
+      timestamp,
+      existing.id
+    );
+
+    return this.getUserLogById(existing.id);
+  }
+
+  /**
+   * SİLME (DELETE): Belirtilen ID'ye sahip bakım kaydını canlı SQLite veritabanından kalıcı olarak siler.
+   * @param {number|string} id
+   * @returns {Object|null} Silinen kayıt bilgisi veya bulunamazsa null
+   */
+  deleteUserLog(id) {
+    const existing = this.getUserLogById(id);
+    if (!existing) return null;
+
+    const db = getDatabase();
+    db.prepare('DELETE FROM user_maintenance_logs WHERE id = ?').run(existing.id);
+    return existing;
+  }
+
+  /**
+   * Canlı veritabanı bağlantı ve tablo özet bilgilerini döner (sunumda canlı kanıt için).
+   * @returns {Object}
+   */
+  getDatabaseInfo() {
+    const db = getDatabase();
+    const fullPath = getDatabasePath();
+    const summary = db.prepare(`
+      SELECT
+        COUNT(*) AS rowCount,
+        COALESCE(SUM(cost), 0) AS totalCost,
+        MAX(updated_at) AS lastUpdatedAt
+      FROM user_maintenance_logs
+    `).get();
+
+    const journal = db.prepare('PRAGMA journal_mode').get();
+
+    return {
+      engine: 'SQLite (node:sqlite)',
+      fileName: path.basename(fullPath),
+      relativePath: path.relative(process.cwd(), fullPath).replace(/\\/g, '/'),
+      tableName: 'user_maintenance_logs',
+      journalMode: (journal?.journal_mode || 'delete').toUpperCase(),
+      rowCount: Number(summary?.rowCount) || 0,
+      totalCost: Number(summary?.totalCost) || 0,
+      lastUpdatedAt: summary?.lastUpdatedAt || null,
+      checkedAt: formatLocalTimestamp()
     };
-
-    // Yeni kaydı listenin başına ekle (en üstte görünmesi için)
-    this.logs.unshift(newLog);
-    return newLog;
   }
 }
 
-// Tüm uygulama genelinde tekil (singleton) veri deposu örneği
 export const userLogStore = new UserLogStore();

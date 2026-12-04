@@ -24,9 +24,9 @@
 
 <section class="maintenance-heading" aria-labelledby="create-title">
     <div>
-        <p class="eyebrow">VERİ GİRİŞİ · HTMLHELPERS & MVC FORMU</p>
+        <p class="eyebrow">VERİ GİRİŞİ · CANLI SQLITE INSERT & HTMLHELPERS</p>
         <h1 id="create-title">Yeni bakım kaydı ekle.</h1>
-        <p>Aracına yaptırdığın işlemi, parça tercihlerini ve maliyetini doğrudan toplulukla paylaş. Girdiğin veriler anında Bakım Kayıtları ve Araç Detay sayfalarında yayınlanır.</p>
+        <p>Aracına yaptırdığın işlemi, parça tercihlerini ve maliyetini doğrudan canlı SQLite veritabanına ekle. Girdiğin veriler anında Bakım Kayıtları, Araç Detay ve Canlı DB İzleyici sayfalarında yayınlanır.</p>
     </div>
     <%- include('../components/linkButton', { href: '/Maintenance/Logs', label: '← Kayıtlara Geri Dön', variant: 'secondary' }) %>
 </section>
@@ -34,11 +34,11 @@
 <!-- 1. PARTIAL VIEW KULLANIMI: Bilgilendirme ve mimari akış uyarısı -->
 <%- Html.Partial('partials/_Alert', {
     type: 'info',
-    title: 'Sayfalar Arası Doğrudan Veri Akışı',
-    message: 'Bu sayfada dolduracağınız form doğrudan sisteme kaydedilecek ve yönlendirileceğiniz "Bakım Kayıtları" (/Maintenance/Logs) ile ilgili "Araç Detayı" (/Vehicle/Detail) sayfalarında anında görüntülenecektir.'
+    title: 'Sayfalar Arası Doğrudan Veri Akışı & Canlı Veritabanı',
+    message: 'Bu sayfada dolduracağınız form doğrudan canlı SQLite veritabanına (database/pitstop.sqlite · user_maintenance_logs) kaydedilecek ve yönlendirileceğiniz "Bakım Kayıtları" (/Maintenance/Logs) ile ilgili "Araç Detayı" (/Vehicle/Detail) sayfalarında anında görüntülenecektir.'
 }) %>
 
-<div style="display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.9fr); gap: var(--space-7); align-items: flex-start; margin-top: var(--space-6);">
+<div class="maintenance-form-layout">
     <!-- FORM BÖLÜMÜ: Form elemanları HtmlHelpers ile üretilmektedir -->
     <div class="card" style="background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-6);">
         <h2 style="font-size: 1.35rem; margin-top: 0; margin-bottom: var(--space-4);">Bakım Bilgileri Formu</h2>

@@ -1,13 +1,20 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { readFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import app from '../app.js';
+import { closeDatabase } from '../services/database.js';
 
 let server;
 let baseUrl;
+let testDbPath;
 
 before(async () => {
+  testDbPath = path.join(os.tmpdir(), `pitstop-test-${process.pid}-${Date.now()}.sqlite`);
+  process.env.PITSTOP_DB_PATH = testDbPath;
   server = app.listen(0, '127.0.0.1');
   await once(server, 'listening');
   baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -15,6 +22,11 @@ before(async () => {
 
 after(async () => {
   if (server) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  closeDatabase();
+  delete process.env.PITSTOP_DB_PATH;
+  if (testDbPath) {
+    await rm(testDbPath, { force: true }).catch(() => {});
+  }
 });
 
 async function page(path) {
@@ -374,5 +386,173 @@ test('form validation prevents empty submissions and displays validation message
   const html = await response.text();
   assert.ok(html.includes('field-validation-error'));
   assert.ok(html.includes('Lütfen geçerli bir araç marka ve modeli giriniz'));
+});
+
+// Canlı SQLite Veritabanı CRUD Testi (Ekleme, Güncelleme, Silme):
+// Her işlemin yalnızca bellekte değil, doğrudan diskteki canlı SQLite dosyasında da anlık değiştiğini doğrular.
+test('live SQLite CRUD: create, update, and delete persist immediately to disk database', async () => {
+  // 1. EKLEME (INSERT)
+  const createPayload = new URLSearchParams({
+    vehicle: 'Opel Astra 1.4 Turbo',
+    operation: 'Soğutma Sistemi & Antifriz Yenileme',
+    part: 'Orijinal GM Termostat ve Kırmızı Antifriz',
+    service: 'Özel Servis',
+    cost: '3400',
+    date: '04.12.2026',
+    notes: 'Termostat gövdesi yenilendi, kaçak testi yapıldı.'
+  });
+
+  const createRes = await fetch(baseUrl + '/Maintenance/Create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: createPayload.toString(),
+    redirect: 'manual'
+  });
+  assert.equal(createRes.status, 302);
+  const createLoc = createRes.headers.get('location');
+  assert.match(createLoc, /action=created/);
+  const createdIdMatch = createLoc.match(/[?&]id=(\d+)/);
+  assert.ok(createdIdMatch, 'Yönlendirme URL içinde oluşturulan SQLite ID bulunmalı');
+  const createdId = Number(createdIdMatch[1]);
+
+  // Bağımsız SQLite bağlantısı ile diskteki canlı veritabanını doğrudan doğrula (INSERT)
+  let verifyDb = new DatabaseSync(testDbPath, { readOnly: true });
+  let dbRow = verifyDb.prepare('SELECT * FROM user_maintenance_logs WHERE id = ?').get(createdId);
+  verifyDb.close();
+  assert.ok(dbRow, 'Eklenen kayıt doğrudan SQLite veritabanı dosyasında bulunmalı');
+  assert.equal(dbRow.vehicle, 'Opel Astra 1.4 Turbo');
+  assert.equal(dbRow.cost, 3400);
+
+  // 2. GÜNCELLEME FORMU (GET /Maintenance/Edit/:id)
+  const editPageHtml = await page(`/Maintenance/Edit/${createdId}`);
+  assert.ok(editPageHtml.includes(`action="/Maintenance/Edit/${createdId}" method="POST"`));
+  assert.ok(editPageHtml.includes('Opel Astra 1.4 Turbo'));
+  assert.ok(editPageHtml.includes('3400'));
+
+  // 3. GÜNCELLEME (UPDATE)
+  const updatePayload = new URLSearchParams({
+    vehicle: 'Opel Astra 1.4 Turbo (Güncellendi)',
+    operation: 'Periyodik Bakım',
+    part: 'Motul 5W-30 + Orijinal Filtre + Termostat',
+    service: 'Yetkili Servis',
+    cost: '5250',
+    date: '05.12.2026',
+    notes: 'Fatura sonrası güncel maliyet ve parça bilgisi işlendi.'
+  });
+
+  const updateRes = await fetch(baseUrl + `/Maintenance/Edit/${createdId}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: updatePayload.toString(),
+    redirect: 'manual'
+  });
+  assert.equal(updateRes.status, 302);
+  assert.match(updateRes.headers.get('location'), /action=updated/);
+
+  // Bağımsız SQLite bağlantısı ile diskteki canlı veritabanını doğrudan doğrula (UPDATE)
+  verifyDb = new DatabaseSync(testDbPath, { readOnly: true });
+  dbRow = verifyDb.prepare('SELECT * FROM user_maintenance_logs WHERE id = ?').get(createdId);
+  verifyDb.close();
+  assert.equal(dbRow.vehicle, 'Opel Astra 1.4 Turbo (Güncellendi)');
+  assert.equal(dbRow.operation, 'Periyodik Bakım');
+  assert.equal(dbRow.service, 'Yetkili Servis');
+  assert.equal(dbRow.cost, 5250);
+
+  // Güncellenmiş kayıt sayfada ve PDF belgesinde görünmeli
+  const logsAfterUpdate = await page('/Maintenance/Logs');
+  assert.ok(logsAfterUpdate.includes('Opel Astra 1.4 Turbo (Güncellendi)'));
+  assert.ok(logsAfterUpdate.includes('5.250'));
+
+  const pdfRes = await fetch(baseUrl + `/Maintenance/UserLogs/${createdId}/pdf`);
+  assert.equal(pdfRes.status, 200);
+  assert.equal(pdfRes.headers.get('content-type'), 'application/pdf');
+
+  // Hatalı güncelleme isteği 400 dönmeli
+  const invalidUpdateRes = await fetch(baseUrl + `/Maintenance/Edit/${createdId}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ vehicle: '', operation: '', part: '', cost: '0' }).toString()
+  });
+  assert.equal(invalidUpdateRes.status, 400);
+  assert.ok((await invalidUpdateRes.text()).includes('field-validation-error'));
+
+  // 4. SİLME (DELETE)
+  const deleteRes = await fetch(baseUrl + `/Maintenance/Delete/${createdId}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: '',
+    redirect: 'manual'
+  });
+  assert.equal(deleteRes.status, 302);
+  assert.match(deleteRes.headers.get('location'), /action=deleted/);
+
+  // Bağımsız SQLite bağlantısı ile kaydın canlı veritabanından kalıcı silindiğini doğrula (DELETE)
+  verifyDb = new DatabaseSync(testDbPath, { readOnly: true });
+  dbRow = verifyDb.prepare('SELECT * FROM user_maintenance_logs WHERE id = ?').get(createdId);
+  verifyDb.close();
+  assert.equal(dbRow, undefined, 'Silinen kayıt canlı SQLite veritabanından tamamen kalkmalı');
+
+  const logsAfterDelete = await page('/Maintenance/Logs');
+  assert.doesNotMatch(logsAfterDelete, /Opel Astra 1\.4 Turbo \(Güncellendi\)/);
+});
+
+// Canlı Veritabanı REST API Testi (/api/maintenance/user-logs)
+test('REST API /api/maintenance/user-logs supports live SQLite GET, POST, PUT, and DELETE', async () => {
+  // POST -> INSERT
+  const postRes = await fetch(baseUrl + '/api/maintenance/user-logs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      vehicle: 'Ford Focus 1.5 TDCi',
+      operation: 'Motor Yağı ve Filtre Değişimi',
+      part: 'Castrol 0W-30 ve Bosch Filtre Seti',
+      service: 'Özel Servis',
+      cost: 4100,
+      notes: 'API üzerinden canlı SQLite testi'
+    })
+  });
+  assert.equal(postRes.status, 201);
+  const created = await postRes.json();
+  assert.equal(created.success, true);
+  assert.equal(created.action, 'INSERT');
+  const id = created.log.id;
+
+  // GET -> SELECT
+  const listRes = await fetch(baseUrl + '/api/maintenance/user-logs');
+  assert.equal(listRes.status, 200);
+  const listData = await listRes.json();
+  assert.equal(listData.success, true);
+  assert.equal(listData.dbInfo.tableName, 'user_maintenance_logs');
+  assert.ok(listData.logs.some(item => item.id === id && item.vehicle === 'Ford Focus 1.5 TDCi'));
+
+  // PUT -> UPDATE
+  const putRes = await fetch(baseUrl + `/api/maintenance/user-logs/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      vehicle: 'Ford Focus 1.5 TDCi Titanium',
+      operation: 'Periyodik Bakım',
+      part: 'Orijinal Ford Bakım Kiti',
+      service: 'Yetkili Servis',
+      cost: 5900,
+      notes: 'API üzerinden güncellendi'
+    })
+  });
+  assert.equal(putRes.status, 200);
+  const updated = await putRes.json();
+  assert.equal(updated.action, 'UPDATE');
+  assert.equal(updated.log.cost, 5900);
+  assert.equal(updated.log.vehicle, 'Ford Focus 1.5 TDCi Titanium');
+
+  // DELETE -> DELETE
+  const delRes = await fetch(baseUrl + `/api/maintenance/user-logs/${id}`, { method: 'DELETE' });
+  assert.equal(delRes.status, 200);
+  const deleted = await delRes.json();
+  assert.equal(deleted.action, 'DELETE');
+  assert.equal(deleted.deleted.id, id);
+
+  // Silinen kayıt tekrar istendiğinde 404 dönmeli
+  const afterDel = await fetch(baseUrl + `/api/maintenance/user-logs/${id}`);
+  assert.equal(afterDel.status, 404);
 });
 

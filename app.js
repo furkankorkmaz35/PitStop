@@ -7,6 +7,13 @@ import maintenanceRoutes from './routes/maintenanceRoutes.js';
 import reviewRoutes from './routes/reviewRoutes.js';
 import accountRoutes from './routes/accountRoutes.js';
 import { attachDemoUser } from './controllers/accountController.js';
+import {
+  apiListUserLogs,
+  apiGetUserLog,
+  apiCreateUserLog,
+  apiUpdateUserLog,
+  apiDeleteUserLog
+} from './controllers/maintenanceController.js';
 import { HtmlHelper } from './services/htmlHelper.js';
 import { ViewComponentManager } from './services/viewComponents/ViewComponentManager.js';
 import { QuickStatsViewComponent } from './services/viewComponents/QuickStatsViewComponent.js';
@@ -18,6 +25,7 @@ const app = express();
 app.set('view engine', 'ejs');
 app.set('views', path.join(directory, 'views'));
 app.use(express.urlencoded({ extended: false }));
+app.use(express.json());
 app.use((req, res, next) => {
   res.setHeader('Clear-Site-Data', '"cache"');
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
@@ -55,6 +63,11 @@ app.use((req, res, next) => {
 app.use('/', homeRoutes);
 app.use('/', vehicleRoutes);
 app.use('/Maintenance', maintenanceRoutes);
+app.get('/api/maintenance/user-logs', apiListUserLogs);
+app.get('/api/maintenance/user-logs/:id', apiGetUserLog);
+app.post('/api/maintenance/user-logs', apiCreateUserLog);
+app.put('/api/maintenance/user-logs/:id', apiUpdateUserLog);
+app.delete('/api/maintenance/user-logs/:id', apiDeleteUserLog);
 app.use('/Review', reviewRoutes);
 app.use('/Account', accountRoutes);
 

@@ -1,25 +1,49 @@
 /**
  * @file maintenanceRoutes.js
- * @description Bakım ve Servis Rotaları
- * 
- * Rotalar:
- * - GET  /Maintenance/Logs        -> Bakım kayıtları listeleme sayfası (Görüntüleme Sayfası)
- * - GET  /Maintenance/Create      -> Yeni bakım kaydı formu (Veri Giriş Sayfası - HtmlHelpers ile)
- * - POST /Maintenance/Create      -> Form verilerini işleme ve kaydetme
- * - GET  /Maintenance/Guide       -> DIY bakım rehberleri
- * - GET  /Maintenance/Logs/:id/pdf -> Bakım raporu PDF çıktısı
+ * @description Bakım ve Servis Rotaları (Tam Canlı SQLite CRUD)
+ *
+ * MVC Rotaları:
+ * - GET  /Maintenance/Logs             -> Bakım kayıtları listeleme ve canlı DB izleyici
+ * - GET  /Maintenance/Create           -> Yeni bakım kaydı formu (EKLEME - INSERT)
+ * - POST /Maintenance/Create           -> Yeni kaydı canlı SQLite veritabanına yaz
+ * - GET  /Maintenance/Edit/:id         -> Bakım kaydı güncelleme formu (GÜNCELLEME - UPDATE)
+ * - POST /Maintenance/Edit/:id         -> Kaydı canlı SQLite veritabanında güncelle
+ * - POST /Maintenance/Delete/:id       -> Kaydı canlı SQLite veritabanından sil (SİLME - DELETE)
+ * - GET  /Maintenance/UserLogs/:id/pdf -> Canlı SQLite bakım kaydı PDF raporu
+ * - GET  /Maintenance/Logs/:id/pdf     -> Örnek sistem bakım kaydı PDF raporu
+ * - GET  /Maintenance/Guide            -> DIY bakım rehberleri
  */
 
 import { Router } from 'express';
-import { logs, guide, downloadLogPdf, createLogPage, createLogSubmit } from '../controllers/maintenanceController.js';
+import {
+  logs,
+  guide,
+  downloadLogPdf,
+  downloadUserLogPdf,
+  createLogPage,
+  createLogSubmit,
+  editLogPage,
+  editLogSubmit,
+  deleteLogSubmit
+} from '../controllers/maintenanceController.js';
 
 const router = Router();
 
-// Yeni Bakım Kaydı Formu (HtmlHelpers ile oluşturulan form sayfası)
+// EKLEME (Create / INSERT)
 router.get(['/Create', '/New'], createLogPage);
 router.post(['/Create', '/New'], createLogSubmit);
 
-// Bakım kayıtları ve PDF dökümü rotaları
+// GÜNCELLEME (Edit / UPDATE)
+router.get('/Edit/:id', editLogPage);
+router.post('/Edit/:id', editLogSubmit);
+
+// SİLME (Delete / DELETE)
+router.post('/Delete/:id', deleteLogSubmit);
+
+// Canlı SQLite kullanıcı kaydı PDF dökümü
+router.get('/UserLogs/:id/pdf', downloadUserLogPdf);
+
+// Bakım kayıtları listesi ve sistem kaydı PDF dökümü
 router.get('/Logs/:id/pdf', downloadLogPdf);
 router.get(['/Logs', '/Logs/:id'], logs);
 

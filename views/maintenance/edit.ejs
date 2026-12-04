@@ -1,0 +1,123 @@
+<%- include('../partials/header') %>
+<!--
+  GÜNCELLEME SAYFASI (UPDATE): /Maintenance/Edit/:id
+
+  Canlı SQLite veritabanındaki (`database/pitstop.sqlite` -> `user_maintenance_logs`)
+  seçili bakım kaydını HtmlHelpers ile oluşturulan form üzerinden günceller.
+  Değişiklikler anında diske yazılır ve tüm sayfalarda doğrudan yansır.
+-->
+
+<nav class="vehicle-breadcrumb" aria-label="Sayfa yolu">
+    <a href="/">Ana sayfa</a><span aria-hidden="true">/</span>
+    <a href="/Maintenance/Logs">Bakım kayıtları</a><span aria-hidden="true">/</span>
+    <span aria-current="page">Kayıt Güncelle (#<%= model.id %>)</span>
+</nav>
+
+<section class="maintenance-heading" aria-labelledby="edit-title">
+    <div>
+        <p class="eyebrow">CANLI VERİTABANI GÜNCELLEME · SQLITE UPDATE</p>
+        <h1 id="edit-title">Bakım kaydını güncelle.</h1>
+        <p><strong>#<%= model.id %></strong> numaralı kayıt doğrudan <code><%= dbInfo.relativePath %></code> veritabanındaki <code><%= dbInfo.tableName %></code> tablosundan okunmuştur. Kaydettiğiniz anda canlı veritabanında güncellenir.</p>
+    </div>
+    <%- include('../components/linkButton', { href: '/Maintenance/Logs#user-logs-section', label: '← Kayıtlara Geri Dön', variant: 'secondary' }) %>
+</section>
+
+<%- Html.Partial('partials/_Alert', {
+    type: 'info',
+    title: 'Anlık Veritabanı Güncellemesi (SQL UPDATE)',
+    message: 'Bu formda yaptığınız değişiklikler "Güncellemeyi Kaydet" butonuna bastığınız anda SQLite veritabanına kalıcı olarak yazılır ve Bakım Kayıtları, Araç Detay ile Canlı Veritabanı İzleyici panellerinde anında güncellenir.'
+}) %>
+
+<div class="maintenance-form-layout">
+    <div class="card maintenance-form-card">
+        <div class="maintenance-form-card__head">
+            <div>
+                <h2 style="font-size: 1.35rem; margin: 0 0 var(--space-2);">Kayıt Bilgilerini Düzenle</h2>
+                <p class="muted" style="margin: 0;">Kayıt ID: <strong>#<%= model.id %></strong> · Yazar: <%= model.author || 'Ziyaretçi Sürücü' %></p>
+            </div>
+            <span class="tag tag--accent">SQL UPDATE</span>
+        </div>
+
+        <%- Html.BeginForm('/Maintenance/Edit/' + model.id, 'POST', { class: 'account-form', id: 'maintenanceEditForm' }) %>
+            <% if (typeof returnTo === 'string' && returnTo) { %>
+                <%- Html.Hidden('returnTo', returnTo) %>
+            <% } %>
+
+            <div class="field">
+                <%- Html.Label('vehicle', 'Araç Marka ve Modeli *') %>
+                <%- Html.TextBox('vehicle', model.vehicle, { placeholder: 'Örn: Volkswagen Golf 1.6 TDI', required: true, autocomplete: 'off' }) %>
+                <%- Html.ValidationMessage('vehicle', errors) %>
+            </div>
+
+            <div class="field">
+                <%- Html.Label('operation', 'Yapılan Bakım / İşlem Türü *') %>
+                <%- Html.DropDownList('operation', operationOptions, model.operation, { required: true }) %>
+                <%- Html.ValidationMessage('operation', errors) %>
+            </div>
+
+            <div class="field">
+                <%- Html.Label('part', 'Kullanılan Parça ve Malzemeler *') %>
+                <%- Html.TextBox('part', model.part, { placeholder: 'Örn: 5W-30 Motor Yağı, Orijinal Filtre Seti', required: true }) %>
+                <%- Html.ValidationMessage('part', errors) %>
+            </div>
+
+            <div class="field">
+                <%- Html.Label('service', 'Bakımın Yapıldığı Servis Türü *') %>
+                <%- Html.DropDownList('service', serviceOptions, model.service, { required: true }) %>
+                <%- Html.ValidationMessage('service', errors) %>
+            </div>
+
+            <div class="field">
+                <%- Html.Label('cost', 'İşlem Maliyeti (₺) *') %>
+                <%- Html.TextBox('cost', model.cost, { type: 'number', min: '1', step: '1', placeholder: 'Örn: 4250', required: true }) %>
+                <%- Html.ValidationMessage('cost', errors) %>
+            </div>
+
+            <div class="field">
+                <%- Html.Label('date', 'İşlem Tarihi (GG.AA.YYYY)') %>
+                <%- Html.TextBox('date', model.date, { placeholder: 'Örn: 24.10.2026' }) %>
+            </div>
+
+            <div class="field">
+                <%- Html.Label('notes', 'Sürücü Deneyimi & Tavsiyeler') %>
+                <%- Html.TextArea('notes', model.notes, { rows: 4, placeholder: 'Usta tavsiyesi, parça memnuniyeti veya ek notlar...' }) %>
+                <%- Html.ValidationMessage('notes', errors) %>
+            </div>
+
+            <div style="display: flex; gap: var(--space-3); align-items: center; margin-top: var(--space-4); flex-wrap: wrap;">
+                <%- Html.SubmitButton('Değişiklikleri Canlı Veritabanında Güncelle ✓', { class: 'button' }) %>
+                <%- Html.ActionLink('Vazgeç', '/Maintenance/Logs#user-logs-section', { class: 'button button--secondary' }) %>
+            </div>
+
+        <%- Html.EndForm() %>
+    </div>
+
+    <aside style="display: flex; flex-direction: column; gap: var(--space-5);">
+        <div class="card db-record-meta">
+            <p class="eyebrow" style="margin: 0 0 var(--space-2);">CANLI SQLITE KAYIT BİLGİSİ</p>
+            <h3 style="margin: 0 0 var(--space-3); font-size: 1.1rem;">Veritabanı Satır Özeti</h3>
+            <dl class="db-meta-dl">
+                <div><dt>Veritabanı</dt><dd><code><%= dbInfo.fileName %></code></dd></div>
+                <div><dt>Tablo</dt><dd><code><%= dbInfo.tableName %></code></dd></div>
+                <div><dt>Birincil Anahtar (ID)</dt><dd><strong>#<%= model.id %></strong></dd></div>
+                <div><dt>Oluşturulma</dt><dd><%= model.createdAt || '-' %></dd></div>
+                <div><dt>Son Güncelleme</dt><dd><%= model.updatedAt || '-' %></dd></div>
+            </dl>
+            <form action="/Maintenance/Delete/<%= model.id %>" method="POST" class="user-log-delete-form" data-delete-confirm="Bu bakım kaydını (#<%= model.id %> - <%= model.vehicle %>) canlı veritabanından kalıcı olarak silmek istediğinize emin misiniz?" style="margin-top: var(--space-4);">
+                <button type="submit" class="button button--danger button--sm" style="width: 100%;">Bu Kaydı Veritabanından Sil</button>
+            </form>
+        </div>
+
+        <%- Component.Invoke('QuickStats', {
+            title: 'Canlı Garaj Verileri',
+            compact: true
+        }) %>
+
+        <%- Component.Invoke('RecentActivity', {
+            title: 'Son Eklenen Kayıtlar',
+            limit: 2
+        }) %>
+    </aside>
+</div>
+
+<%- include('../partials/footer') %>

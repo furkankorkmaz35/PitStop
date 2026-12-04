@@ -1,43 +1,62 @@
 <%- include('../partials/header') %>
 <!--
-  SAYFA B: VERİ GÖRÜNTÜLEME SAYFASI (/Maintenance/Logs)
-  
+  SAYFA B: VERİ GÖRÜNTÜLEME & CANLI VERİTABANI CRUD SAYFASI (/Maintenance/Logs)
+
   Mimari Özellikler ve İstek Karşılamaları:
-  1. Sayfalar Arası Doğrudan Veri Erişimi:
-     Kullanıcının "/Maintenance/Create" sayfasından girdiği veriler, form gönderildikten sonra
-     bu sayfada ("Topluluk Bakım Girişleri" bölümünde) doğrudan ve anında listelenmektedir.
-  2. ViewComponent Kullanımı:
-     QuickStatsViewComponent, sayfa controller'ından bağımsız olarak canlı metrikleri
-     (araç, toplam bakım, kullanıcı katkısı ve ortalama maliyet) hesaplar ve ekrana basar.
-  3. PartialView Kullanımı:
-     - Başarı bildirimi için `_Alert.ejs` PartialView'ı çağrılır.
-     - Form aracılığıyla doğrudan eklenen her bir kullanıcı kaydı için `_UserLogCard.ejs` PartialView'ı çağrılır.
+  1. Canlı SQLite Veritabanı CRUD (Ekleme / Güncelleme / Silme):
+     Tüm kullanıcı bakım kayıtları doğrudan `database/pitstop.sqlite` veritabanındaki
+     `user_maintenance_logs` tablosunda kalıcı olarak saklanır, güncellenir ve silinir.
+  2. Canlı Veritabanı İzleyici Paneli (#live-db-section):
+     Veritabanındaki güncel satırları anlık olarak gösterir ve tek tıkla /api/maintenance/user-logs
+     üzerinden canlı sorgu çekerek harici DB araçlarıyla (DB Browser for SQLite vb.) eşzamanlılığı kanıtlar.
+  3. ViewComponent & PartialView Kullanımı:
+     - QuickStatsViewComponent canlı veritabanı metriklerini bağımsız olarak hesaplar.
+     - _Alert.ejs ve _UserLogCard.ejs PartialView'ları kullanılır.
 -->
 
 <section class="maintenance-heading" aria-labelledby="maintenance-title">
     <div>
-        <p class="eyebrow">BAKIM GEÇMİŞİ & TOPLULUK VERİLERİ</p>
+        <p class="eyebrow">BAKIM GEÇMİŞİ & CANLI SQLITE VERİTABANI</p>
         <h1 id="maintenance-title">Her bakımın bir kaydı olsun.</h1>
-        <p>İşlem, parça ve servis bilgilerini bir arada incele. Bakım harcamalarının nereye gittiğini gör.</p>
+        <p>İşlem, parça ve servis bilgilerini canlı veritabanı üzerinden ekle, güncelle ve sil. Değişiklikler anında SQLite veritabanına yansır.</p>
     </div>
     <div style="display: flex; gap: var(--space-3); flex-wrap: wrap; align-items: center;">
-        <!-- Veri giriş sayfasına yönlendiren buton -->
         <%- include('../components/linkButton', { href: '/Maintenance/Create', label: '+ Yeni Bakım Ekle', variant: 'primary' }) %>
+        <%- include('../components/linkButton', { href: '#live-db-section', label: 'Canlı DB İzleyici', variant: 'secondary' }) %>
         <%- include('../components/linkButton', { href: '/Maintenance/Guide', label: 'Bakım rehberlerini keşfet', variant: 'secondary' }) %>
     </div>
 </section>
 
-<!-- 1. PARTIAL VIEW KULLANIMI: Form başarıyla gönderildiğinde gösterilen başarı uyarısı -->
+<!-- 1. PARTIAL VIEW KULLANIMI: CRUD İşlemi Sonrası Anlık Bildirim -->
 <% if (typeof success !== 'undefined' && success) { %>
+    <%
+      const itemLabel = (typeof affectedVehicle !== 'undefined' && affectedVehicle)
+        ? (affectedId ? '#' + affectedId + ' (' + affectedVehicle + ')' : affectedVehicle)
+        : 'Seçilen';
+      let alertTitle = 'İşlem Başarılı! Veriniz Canlı Veritabanına Kaydedildi.';
+      let alertMessage = itemLabel + ' bakım kaydı SQLite veritabanına (user_maintenance_logs) eklendi ve aşağıda anında listelenmektedir.';
+      if (action === 'updated') {
+        alertTitle = 'Güncelleme Başarılı! Canlı Veritabanı Güncellendi (SQL UPDATE).';
+        alertMessage = itemLabel + ' bakım kaydı canlı SQLite veritabanında başarıyla güncellendi.';
+      } else if (action === 'deleted') {
+        alertTitle = 'Silme Başarılı! Kayıt Canlı Veritabanından Kaldırıldı (SQL DELETE).';
+        alertMessage = itemLabel + ' bakım kaydı canlı SQLite veritabanından kalıcı olarak silindi.';
+      }
+    %>
     <%- Html.Partial('partials/_Alert', {
         type: 'success',
-        title: 'İşlem Başarılı! Veriniz Sisteme Kaydedildi.',
-        message: (typeof addedVehicle !== 'undefined' && addedVehicle ? addedVehicle + ' için girdiğiniz' : 'Girdiğiniz') + ' bakım kaydı anında sisteme eklendi ve aşağıdaki "Topluluk Bakım Girişleri" alanında doğrudan listelenmektedir.'
+        title: alertTitle,
+        message: alertMessage
+    }) %>
+<% } else if (typeof notFound !== 'undefined' && notFound) { %>
+    <%- Html.Partial('partials/_Alert', {
+        type: 'warning',
+        title: 'Kayıt Bulunamadı',
+        message: 'İşlem yapmak istediğiniz bakım kaydı canlı veritabanında bulunamadı veya daha önce silinmiş olabilir.'
     }) %>
 <% } %>
 
 <!-- 2. VIEWCOMPONENT KULLANIMI: QuickStatsViewComponent -->
-<!-- Controller'dan bağımsız olarak canlı platform ve bakım istatistiklerini derler ve sunar -->
 <div style="margin-bottom: var(--space-6);">
     <%- Component.Invoke('QuickStats', {
         title: 'Platform Canlı Metrikleri ve Bakım İstatistikleri'
@@ -47,32 +66,105 @@
 <section class="maintenance-stats" aria-label="Örnek kayıtların özeti">
     <%- include('../components/statCard', { label: 'BAKIM MALİYETİ', value: 'Toplam ₺' + totalCost.toLocaleString('tr-TR'), hint: 'Listelenen örnek işlemlerin toplamı' }) %>
     <%- include('../components/statCard', { label: 'KAYIT SAYISI', value: logs.length + ' işlem', hint: 'Örnek bakım geçmişi' }) %>
-    <%- include('../components/statCard', { label: 'VERİ KAPSAMI', value: 'Demo garaj', hint: 'Kişisel araç veya servis kaydı değildir' }) %>
+    <%- include('../components/statCard', { label: 'CANLI VERİTABANI', value: userLogs.length + ' canlı kayıt', hint: 'SQLite: ' + (dbInfo ? dbInfo.relativePath : 'database/pitstop.sqlite') }) %>
 </section>
 
-<!-- SÜRÜCÜLER VE KULLANICILAR TARAFINDAN FORMDAN DOĞRUDAN EKLENEN VERİLER -->
-<!-- Bir sayfadan (/Maintenance/Create) girilen verilerin doğrudan başka bir sayfada görüntülenmesi -->
+<!-- CANLI SQLITE VERİTABANI KAYITLARI (EKLE / GÜNCELLE / SİL) -->
 <section class="section" id="user-logs-section" aria-labelledby="user-logs-title" style="margin-top: var(--space-7);">
     <div class="section-head">
         <div>
-            <p class="eyebrow">CANLI VERİ AKIŞI · FORM GİRİŞLERİ</p>
+            <p class="eyebrow">CANLI SQLITE VERİTABANI · EKLE / GÜNCELLE / SİL</p>
             <h2 id="user-logs-title">Kullanıcıların Eklediği Canlı Bakım Kayıtları</h2>
         </div>
         <%- Html.ActionLink('+ Yeni Kayıt Ekle', '/Maintenance/Create', { class: 'button button--secondary button--sm' }) %>
     </div>
-    <p class="muted">Aşağıdaki kayıtlar doğrudan site üzerinden form elemanları (HtmlHelpers) kullanılarak eklenmiştir ve anında bu sayfada listelenmektedir:</p>
+    <p class="muted">Aşağıdaki kayıtlar doğrudan <code><%= dbInfo ? dbInfo.relativePath : 'database/pitstop.sqlite' %></code> SQLite veritabanındaki <code><%= dbInfo ? dbInfo.tableName : 'user_maintenance_logs' %></code> tablosundan okunmaktadır. Herhangi bir kaydı ekleyebilir, güncelleyebilir veya silebilirsiniz:</p>
 
     <div class="user-logs-grid" style="display: grid; gap: var(--space-4); margin-top: var(--space-4);">
         <% if (typeof userLogs !== 'undefined' && userLogs && userLogs.length > 0) { %>
             <% userLogs.forEach(userLog => { %>
-                <!-- 3. PARTIAL VIEW KULLANIMI: Her kullanıcı kaydı _UserLogCard PartialView ile render edilir -->
+                <!-- 3. PARTIAL VIEW KULLANIMI: Her canlı DB kaydı _UserLogCard PartialView ile render edilir -->
                 <%- Html.Partial('partials/_UserLogCard', userLog) %>
             <% }) %>
         <% } else { %>
             <div class="card" style="padding: var(--space-5); text-align: center;">
-                <p class="muted" style="margin: 0;">Henüz kullanıcı tarafından eklenmiş bir bakım kaydı bulunmuyor. İlk kaydı siz ekleyebilirsiniz!</p>
+                <p class="muted" style="margin: 0 0 var(--space-4);">Canlı veritabanında henüz kullanıcı bakım kaydı bulunmuyor. İlk kaydı hemen ekleyebilirsiniz!</p>
+                <%- Html.ActionLink('+ İlk Bakım Kaydını Ekle', '/Maintenance/Create', { class: 'button button--sm' }) %>
             </div>
         <% } %>
+    </div>
+</section>
+
+<!-- CANLI VERİTABANI İZLEYİCİ PANELİ (SUNUMDA ANLIK DB KANITI) -->
+<section class="section" id="live-db-section" aria-labelledby="live-db-title">
+    <div class="live-db-panel" data-live-db-panel>
+        <div class="live-db-panel__head">
+            <div>
+                <p class="eyebrow" style="margin: 0 0 var(--space-2);">
+                    <span class="live-dot" aria-hidden="true"></span> CANLI VERİTABANI TABLO GÖRÜNÜMÜ (ANLIK SQLITE SORGUSU)
+                </p>
+                <h2 id="live-db-title" style="margin: 0; font-size: 1.5rem;">Veritabanı: <code><%= dbInfo.fileName %></code> · Tablo: <code><%= dbInfo.tableName %></code></h2>
+            </div>
+            <div style="display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap;">
+                <button type="button" class="button button--secondary button--sm" data-refresh-live-db>Veritabanını Anlık Sorgula ↻</button>
+                <a class="button button--sm" href="/Maintenance/Create">+ Yeni Satır Ekle</a>
+            </div>
+        </div>
+
+        <div class="live-db-meta">
+            <div><span>Motor</span><strong><%= dbInfo.engine %></strong></div>
+            <div><span>Dosya Yolu</span><code><%= dbInfo.relativePath %></code></div>
+            <div><span>Journal Modu</span><strong><%= dbInfo.journalMode %> (Anlık Diske Yazım)</strong></div>
+            <div><span>Canlı Satır Sayısı</span><strong data-live-db-count><%= dbInfo.rowCount %> satır</strong></div>
+            <div><span>Toplam Maliyet</span><strong data-live-db-cost>₺<%= Number(dbInfo.totalCost || 0).toLocaleString('tr-TR') %></strong></div>
+            <div><span>Son Sorgu Zamanı</span><strong data-live-db-checked><%= dbInfo.checkedAt %></strong></div>
+        </div>
+
+        <p class="muted" style="margin: 0 0 var(--space-4); font-size: var(--text-xs);" data-live-db-status>
+            API Uç Noktası: <code>GET/POST/PUT/DELETE /api/maintenance/user-logs</code> — Harici bir SQLite aracıyla (DB Browser for SQLite) <code><%= dbInfo.relativePath %></code> dosyasını açtığınızda aynı satırları anlık görebilirsiniz.
+        </p>
+
+        <div class="table-wrap live-db-table" role="region" aria-label="Canlı SQLite user_maintenance_logs tablosu" tabindex="0">
+            <table>
+                <thead>
+                    <tr>
+                        <th scope="col">ID</th>
+                        <th scope="col">Tarih</th>
+                        <th scope="col">Araç</th>
+                        <th scope="col">İşlem / Parça</th>
+                        <th scope="col">Servis</th>
+                        <th scope="col">Maliyet</th>
+                        <th scope="col">Son Güncelleme</th>
+                        <th scope="col" style="text-align: right;">CRUD İşlemleri</th>
+                    </tr>
+                </thead>
+                <tbody data-live-db-tbody>
+                    <% if (userLogs.length > 0) { %>
+                        <% userLogs.forEach(row => { %>
+                        <tr>
+                            <td><strong>#<%= row.id %></strong></td>
+                            <td><%= row.date %></td>
+                            <td><strong><%= row.vehicle %></strong></td>
+                            <td><%= row.operation %><small><%= row.part %></small></td>
+                            <td><%= row.service %></td>
+                            <td class="maintenance-table__cost"><strong>₺<%= Number(row.cost || 0).toLocaleString('tr-TR') %></strong></td>
+                            <td><small style="margin: 0;"><%= row.updatedAt || '-' %></small></td>
+                            <td style="text-align: right; white-space: nowrap;">
+                                <div class="table-crud-actions">
+                                    <a class="button button--secondary button--xs" href="/Maintenance/Edit/<%= row.id %>">Güncelle</a>
+                                    <form action="/Maintenance/Delete/<%= row.id %>" method="POST" class="user-log-delete-form" data-delete-confirm="Bu kaydı (#<%= row.id %> - <%= row.vehicle %>) canlı veritabanından kalıcı olarak silmek istediğinize emin misiniz?">
+                                        <button type="submit" class="button button--danger button--xs">Sil</button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                        <% }) %>
+                    <% } else { %>
+                        <tr><td colspan="8" style="text-align: center; color: var(--color-muted);">Tabloda şu an kayıt yok (0 satır).</td></tr>
+                    <% } %>
+                </tbody>
+            </table>
+        </div>
     </div>
 </section>
 
