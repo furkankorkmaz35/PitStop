@@ -45,7 +45,7 @@ router.get('/UserLogs/:id/pdf', downloadUserLogPdf);
 
 // Bakım kayıtları listesi ve sistem kaydı PDF dökümü
 router.get('/Logs/:id/pdf', downloadLogPdf);
-router.get(['/Logs', '/Logs/:id'], logs);
+router.get(['/', '/Logs', '/Logs/:id'], logs);
 
 // DIY bakım rehberi rotaları
 router.get(['/Guide', '/Guide/:id'], guide);
