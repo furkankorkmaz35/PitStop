@@ -288,14 +288,15 @@ test('garage finder page embeds interactive map container and assets', async () 
 test('QuickStats ViewComponent renders live statistics independently across multiple pages', async () => {
   // 1. Ana Sayfada ViewComponent doğrulaması
   const homeHtml = await page('/');
-  assert.ok(homeHtml.includes('CANLI METRİKLER · VIEWCOMPONENT') || homeHtml.includes('VIEWCOMPONENT · CANLI VERİ MOTORU'));
+  assert.ok(homeHtml.includes('quick-stats-box'));
+  assert.ok(homeHtml.includes('PLATFORM ÖZETİ'));
   assert.ok(homeHtml.includes('Kayıtlı Araçlar'));
   assert.ok(homeHtml.includes('Toplam Bakım Kaydı'));
 
   // 2. Bakım Kayıtları sayfasında ViewComponent doğrulaması
   const logsHtml = await page('/Maintenance/Logs');
   assert.ok(logsHtml.includes('Platform Canlı Metrikleri ve Bakım İstatistikleri'));
-  assert.ok(logsHtml.includes('Bağımsız Yaşam Döngüsü'));
+  assert.ok(logsHtml.includes('Anlık Güncel'));
 
   // 3. Yeni Kayıt sayfasında ViewComponent doğrulaması
   const createHtml = await page('/Maintenance/Create');
@@ -315,7 +316,8 @@ test('maintenance create page generates form elements using HtmlHelpers and Part
   assert.ok(html.includes('name="notes"'));
   assert.ok(html.includes('type="submit"'));
   // _Alert PartialView doğrulaması
-  assert.ok(html.includes('Sayfalar Arası Doğrudan Veri Akışı'));
+  assert.ok(html.includes('alert-banner'));
+  assert.ok(html.includes('Deneyimini Toplulukla Paylaş'));
 });
 
 // Sayfalar Arası Veri Akışı & PartialView Testi:

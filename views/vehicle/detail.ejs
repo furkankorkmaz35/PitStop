@@ -31,7 +31,7 @@
     </div>
 
     <% if (typeof userLogs !== 'undefined' && userLogs && userLogs.length > 0) { %>
-        <p class="muted">Aşağıdaki kayıtlar doğrudan araç sahipleri tarafından form (HtmlHelpers) aracılığıyla siteye eklenmiştir:</p>
+        <p class="muted">Aşağıdaki kayıtlar araç sahipleri tarafından paylaşılmıştır:</p>
         <div class="user-logs-grid" style="display: grid; gap: var(--space-4); margin-bottom: var(--space-5);">
             <% userLogs.forEach(userLog => { %>
                 <!-- PARTIAL VIEW KULLANIMI: Başka sayfada girilen veriyi bu araç detay sayfasında _UserLogCard ile render et -->

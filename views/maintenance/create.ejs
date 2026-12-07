@@ -24,25 +24,25 @@
 
 <section class="maintenance-heading" aria-labelledby="create-title">
     <div>
-        <p class="eyebrow">VERİ GİRİŞİ · CANLI SQLITE INSERT & HTMLHELPERS</p>
+        <p class="eyebrow">BAKIM KAYDI EKLE</p>
         <h1 id="create-title">Yeni bakım kaydı ekle.</h1>
-        <p>Aracına yaptırdığın işlemi, parça tercihlerini ve maliyetini doğrudan canlı SQLite veritabanına ekle. Girdiğin veriler anında Bakım Kayıtları, Araç Detay ve Canlı DB İzleyici sayfalarında yayınlanır.</p>
+        <p>Aracına yaptırdığın işlemi, parça tercihlerini ve maliyetini toplulukla paylaş. Eklediğin kayıt anında Bakım Kayıtları ve ilgili Araç Detay sayfasında yayınlanır.</p>
     </div>
     <%- include('../components/linkButton', { href: '/Maintenance/Logs', label: '← Kayıtlara Geri Dön', variant: 'secondary' }) %>
 </section>
 
-<!-- 1. PARTIAL VIEW KULLANIMI: Bilgilendirme ve mimari akış uyarısı -->
+<!-- 1. PARTIAL VIEW KULLANIMI: Bilgilendirme uyarısı -->
 <%- Html.Partial('partials/_Alert', {
     type: 'info',
-    title: 'Sayfalar Arası Doğrudan Veri Akışı & Canlı Veritabanı',
-    message: 'Bu sayfada dolduracağınız form doğrudan canlı SQLite veritabanına (database/pitstop.sqlite · user_maintenance_logs) kaydedilecek ve yönlendirileceğiniz "Bakım Kayıtları" (/Maintenance/Logs) ile ilgili "Araç Detayı" (/Vehicle/Detail) sayfalarında anında görüntülenecektir.'
+    title: 'Deneyimini Toplulukla Paylaş',
+    message: 'Girdiğin bakım bilgileri kaydedildikten hemen sonra Bakım Kayıtları ve ilgili Araç Detay sayfasında diğer sürücülerin görebileceği şekilde yayınlanır.'
 }) %>
 
 <div class="maintenance-form-layout">
     <!-- FORM BÖLÜMÜ: Form elemanları HtmlHelpers ile üretilmektedir -->
     <div class="card" style="background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: var(--space-6);">
         <h2 style="font-size: 1.35rem; margin-top: 0; margin-bottom: var(--space-4);">Bakım Bilgileri Formu</h2>
-        <p class="muted" style="margin-bottom: var(--space-5);">Lütfen aracınıza ait bakım ayrıntılarını eksiksiz giriniz. Form elemanları güvenli HtmlHelpers ile oluşturulmaktadır.</p>
+        <p class="muted" style="margin-bottom: var(--space-5);">Lütfen aracınıza ait bakım ayrıntılarını eksiksiz giriniz.</p>
 
         <!-- HTMLHELPER: Html.BeginForm() -->
         <%- Html.BeginForm('/Maintenance/Create', 'POST', { class: 'account-form', id: 'maintenanceForm' }) %>
@@ -97,7 +97,7 @@
 
             <!-- HTMLHELPER: Html.SubmitButton & Html.ActionLink -->
             <div style="display: flex; gap: var(--space-3); align-items: center; margin-top: var(--space-4); flex-wrap: wrap;">
-                <%- Html.SubmitButton('Bakım Kaydını Sisteme Ekle ve Yayınla ↗', { class: 'button' }) %>
+                <%- Html.SubmitButton('Bakım Kaydını Kaydet ve Yayınla ↗', { class: 'button' }) %>
                 <%- Html.ActionLink('Vazgeç', '/Maintenance/Logs', { class: 'button button--secondary' }) %>
             </div>
 

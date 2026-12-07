@@ -1,14 +1,3 @@
-<!--
-  PARTIAL VIEW: _UserLogCard.ejs
-  Mimari Rol: PartialView (Kısmi Görünüm)
-
-  Canlı SQLite veritabanındaki (`user_maintenance_logs`) bir kullanıcı bakım kaydını
-  standart kart düzeninde gösterir ve doğrudan GÜNCELLE (Edit), SİL (Delete) ve PDF
-  işlemlerini sunar.
-
-  Çağrılma Şekli (HtmlHelper ile):
-  Html.Partial('partials/_UserLogCard', log)
--->
 <%
   const item = typeof log !== 'undefined' ? log : (typeof model !== 'undefined' ? model : {});
 %>
@@ -17,7 +6,6 @@
         <div>
             <div class="user-log-card__badges">
                 <span class="tag tag--accent" style="font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.05em;">Kullanıcı Katkısı</span>
-                <span class="tag db-id-tag" title="Canlı SQLite Birincil Anahtar (Primary Key)">DB #<%= item.id %></span>
                 <time datetime="<%= item.date %>" class="muted" style="font-size: var(--text-xs);"><%= item.date %></time>
                 <span class="muted" style="font-size: var(--text-xs);">· <%= item.author || 'Sürücü' %></span>
             </div>
@@ -53,18 +41,16 @@
     <footer class="user-log-card__actions">
         <span class="muted" style="font-size: 0.72rem;">
             <% if (item.updatedAt) { %>
-                Son DB güncelleme: <strong><%= item.updatedAt %></strong>
-            <% } else { %>
-                SQLite canlı kayıt
+                Son güncelleme: <strong><%= item.updatedAt %></strong>
             <% } %>
         </span>
         <div class="user-log-card__buttons">
-            <a class="pdf-btn" href="/Maintenance/UserLogs/<%= item.id %>/pdf" target="_blank" title="<%= item.vehicle %> canlı kaydını PDF olarak çıkart">
+            <a class="pdf-btn" href="/Maintenance/UserLogs/<%= item.id %>/pdf" target="_blank" title="<%= item.vehicle %> bakım kaydını PDF olarak çıkart">
                 <span class="pdf-icon" aria-hidden="true">PDF</span>
                 <span>Belge ↗</span>
             </a>
             <a class="button button--secondary button--sm" href="/Maintenance/Edit/<%= item.id %>">Düzenle</a>
-            <form action="/Maintenance/Delete/<%= item.id %>" method="POST" class="user-log-delete-form" data-delete-confirm="Bu bakım kaydını (#<%= item.id %> - <%= item.vehicle %>) canlı veritabanından kalıcı olarak silmek istediğinize emin misiniz?">
+            <form action="/Maintenance/Delete/<%= item.id %>" method="POST" class="user-log-delete-form" data-delete-confirm="Bu bakım kaydını (<%= item.vehicle %>) kalıcı olarak silmek istediğinize emin misiniz?">
                 <button type="submit" class="button button--danger button--sm">Sil</button>
             </form>
         </div>

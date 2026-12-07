@@ -1,17 +1,17 @@
 <%- include('../partials/header') %>
 <section class="account-page" aria-labelledby="account-title">
     <div class="account-card">
-        <p class="eyebrow">PITSTOP HESABI · CANLI SQLITE</p>
+        <p class="eyebrow">PITSTOP HESABI</p>
         <% if (currentUser) { %>
             <h1 id="account-title">Tekrar hoş geldin.</h1>
-            <p class="account-lead"><strong><%= currentUser.name %></strong>, canlı SQLite oturumun aktif. Ekleyeceğin bakım kayıtları doğrudan senin adınla kaydedilir.</p>
+            <p class="account-lead"><strong><%= currentUser.name %></strong>, oturumun aktif. Ekleyeceğin bakım kayıtları doğrudan senin adınla paylaşılır.</p>
             <% if (registered) { %>
-                <p class="account-message" role="status">✓ Hesabın canlı SQLite veritabanına (<code>users</code>) kaydedildi ve oturumun açıldı.</p>
+                <p class="account-message" role="status">✓ Hesabın başarıyla oluşturuldu ve oturumun açıldı.</p>
             <% } else if (welcome) { %>
-                <p class="account-message" role="status">✓ Oturum başarıyla doğrulandı ve açıldı.</p>
+                <p class="account-message" role="status">✓ Oturum başarıyla açıldı.</p>
             <% } %>
             <dl class="account-profile-dl">
-                <div><dt>Üye ID (SQLite)</dt><dd><strong>#<%= currentUser.id %></strong></dd></div>
+                <div><dt>Üye No</dt><dd><strong>#<%= currentUser.id %></strong></dd></div>
                 <div><dt>Ad Soyad</dt><dd><%= currentUser.name %></dd></div>
                 <div><dt>E-posta</dt><dd><%= currentUser.email %></dd></div>
                 <div><dt>Kayıt Tarihi</dt><dd><%= currentUser.createdAt || '-' %></dd></div>
@@ -41,15 +41,15 @@
                 Henüz hesabın yok mu? <a href="/Account/Register">Kayıt ol →</a>
             </p>
             <p class="account-demo-note">
-                Canlı Veritabanı: <code>database/pitstop.sqlite</code> · <code>users</code> tablosunda <strong><%= userCount %></strong> kayıtlı üye var.<br />
-                Hazır test hesabı: <code>demo@pitstop.com</code> / <code>pitstop123</code>
+                PitStop topluluğunda şu an <strong><%= userCount %></strong> kayıtlı üye bulunuyor.<br />
+                Örnek test hesabı: <code>demo@pitstop.com</code> / <code>pitstop123</code>
             </p>
         <% } %>
     </div>
     <aside class="account-aside">
         <p class="eyebrow">ARAÇ SAHİPLİĞİ GÜNLÜĞÜ</p>
         <h2>Bakımını hatırla.<br>Yoluna güvenle devam et.</h2>
-        <p>PitStop; araç kataloğu, canlı SQLite bakım kayıtları, parça karşılaştırmaları ve haritalı servis rehberini tek yerde bir araya getirir.</p>
+        <p>PitStop; araç kataloğu, bakım kayıtları, parça karşılaştırmaları ve haritalı servis rehberini tek yerde bir araya getirir.</p>
     </aside>
 </section>
 <%- include('../partials/footer') %>

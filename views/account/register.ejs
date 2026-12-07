@@ -1,9 +1,9 @@
 <%- include('../partials/header') %>
 <section class="account-page" aria-labelledby="register-title">
     <div class="account-card">
-        <p class="eyebrow">PITSTOP ÜYELİK · SQLITE KAYIT</p>
+        <p class="eyebrow">PITSTOP ÜYELİK</p>
         <h1 id="register-title">Yeni hesap oluştur.</h1>
-        <p class="account-lead">Bilgilerin doğrudan canlı SQLite veritabanına (<code>users</code>) şifrelenerek kaydedilir; eklediğin bakım kayıtları kendi adınla yayınlanır.</p>
+        <p class="account-lead">Hemen hesabını oluştur; eklediğin bakım kayıtları ve servis deneyimleri kendi adınla yayınlansın.</p>
 
         <%- Html.BeginForm('/Account/Register', 'POST', { class: 'account-form', id: 'registerForm' }) %>
             <div class="field">
@@ -37,14 +37,14 @@
             Zaten hesabın var mı? <a href="/Account/Login">Giriş yap →</a>
         </p>
         <p class="account-demo-note">
-            Canlı Veritabanı: <code>database/pitstop.sqlite</code> · Tablo: <code>users</code> (<%= userCount %> kayıtlı üye). Parolalar <code>scrypt</code> + tuzlama (salt) ile hash'lenerek saklanır.
+            PitStop topluluğunda şu an <strong><%= userCount %></strong> kayıtlı üye bulunuyor. Parolan güvenli şekilde şifrelenerek saklanır.
         </p>
     </div>
 
     <aside class="account-aside">
-        <p class="eyebrow">CANLI ÜYELİK & GARAGE</p>
+        <p class="eyebrow">TOPLULUK & GARAJ</p>
         <h2>Kendi adınla<br>deneyimini paylaş.</h2>
-        <p>Kayıt olduğunda oturumun canlı SQLite <code>user_sessions</code> tablosunda saklanır; eklediğin bakım kayıtlarında yazar olarak kendi adın görünür.</p>
+        <p>Hesabınla giriş yaptığında eklediğin tüm bakım kayıtlarında yazar olarak kendi adın görünür ve kayıtlarını dilediğin zaman güncelleyebilirsin.</p>
     </aside>
 </section>
 <%- include('../partials/footer') %>
