@@ -556,3 +556,116 @@ test('REST API /api/maintenance/user-logs supports live SQLite GET, POST, PUT, a
   assert.equal(afterDel.status, 404);
 });
 
+// Canlı SQLite Üyelik Sistemi Testi (Register / Login / Logout / Oturum Kalıcılığı)
+test('SQLite auth: register, login, logout, and persistent sessions work against live DB', async () => {
+  // 1. Register sayfası HtmlHelpers formuyla açılmalı
+  const regHtml = await page('/Account/Register');
+  assert.ok(regHtml.includes('action="/Account/Register" method="POST"'));
+  assert.ok(regHtml.includes('name="name"'));
+  assert.ok(regHtml.includes('name="email"'));
+  assert.ok(regHtml.includes('name="password"'));
+  assert.ok(regHtml.includes('name="confirmPassword"'));
+
+  // 2. Eşleşmeyen parola 400 doğrulama hatası dönmeli
+  const badRegRes = await fetch(baseUrl + '/Account/Register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      name: 'Furkan Test',
+      email: 'furkan.test@pitstop.com',
+      password: 'password123',
+      confirmPassword: 'different123'
+    }).toString()
+  });
+  assert.equal(badRegRes.status, 400);
+  assert.ok((await badRegRes.text()).includes('Parolalar birbiriyle eşleşmiyor'));
+
+  // 3. Başarılı kayıt (INSERT INTO users + INSERT INTO user_sessions)
+  const regRes = await fetch(baseUrl + '/Account/Register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      name: 'Furkan Test',
+      email: 'furkan.test@pitstop.com',
+      password: 'password123',
+      confirmPassword: 'password123'
+    }).toString(),
+    redirect: 'manual'
+  });
+  assert.equal(regRes.status, 302);
+  assert.match(regRes.headers.get('location'), /registered=1/);
+  const regCookie = regRes.headers.get('set-cookie').split(';')[0];
+  assert.ok(regCookie.startsWith('pitstop_session='));
+
+  // Bağımsız SQLite bağlantısı ile users ve user_sessions tablolarını doğrula
+  let verifyDb = new DatabaseSync(testDbPath, { readOnly: true });
+  const dbUser = verifyDb.prepare('SELECT id, name, email, password_hash FROM users WHERE email = ?').get('furkan.test@pitstop.com');
+  const dbSessionCount = verifyDb.prepare('SELECT COUNT(*) AS c FROM user_sessions WHERE user_id = ?').get(dbUser.id).c;
+  verifyDb.close();
+  assert.ok(dbUser);
+  assert.equal(dbUser.name, 'Furkan Test');
+  assert.notEqual(dbUser.password_hash, 'password123', 'Parola düz metin yerine hash olarak saklanmalı');
+  assert.ok(dbUser.password_hash.includes(':'));
+  assert.equal(dbSessionCount, 1);
+
+  // 4. Aynı e-posta ile ikinci kayıt engellenmeli
+  const dupRes = await fetch(baseUrl + '/Account/Register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      name: 'Başka Kullanıcı',
+      email: 'furkan.test@pitstop.com',
+      password: 'password123',
+      confirmPassword: 'password123'
+    }).toString()
+  });
+  assert.equal(dupRes.status, 400);
+  assert.ok((await dupRes.text()).includes('zaten kayıtlı'));
+
+  // 5. Giriş yapılmış hesapla profil ve bakım kaydı yazar adı kontrolü
+  const profileRes = await fetch(baseUrl + '/Account/Login?welcome=1&registered=1', {
+    headers: { Cookie: regCookie }
+  });
+  const profileHtml = await profileRes.text();
+  assert.ok(profileHtml.includes('Furkan Test'));
+  assert.ok(profileHtml.includes('furkan.test@pitstop.com'));
+
+  // 6. Çıkış yap (DELETE FROM user_sessions)
+  const logoutRes = await fetch(baseUrl + '/Account/Logout', {
+    method: 'POST',
+    headers: { Cookie: regCookie },
+    redirect: 'manual'
+  });
+  assert.equal(logoutRes.status, 302);
+
+  verifyDb = new DatabaseSync(testDbPath, { readOnly: true });
+  const remainingSessions = verifyDb.prepare('SELECT COUNT(*) AS c FROM user_sessions WHERE user_id = ?').get(dbUser.id).c;
+  verifyDb.close();
+  assert.equal(remainingSessions, 0);
+
+  // 7. Hatalı parola ile Login 401 dönmeli
+  const wrongLoginRes = await fetch(baseUrl + '/Account/Login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      email: 'furkan.test@pitstop.com',
+      password: 'wrongpassword'
+    }).toString()
+  });
+  assert.equal(wrongLoginRes.status, 401);
+
+  // 8. Doğru parola ile Login başarılı olmalı
+  const goodLoginRes = await fetch(baseUrl + '/Account/Login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      email: 'furkan.test@pitstop.com',
+      password: 'password123'
+    }).toString(),
+    redirect: 'manual'
+  });
+  assert.equal(goodLoginRes.status, 302);
+  assert.match(goodLoginRes.headers.get('location'), /welcome=1/);
+  assert.ok(goodLoginRes.headers.get('set-cookie').startsWith('pitstop_session='));
+});
+

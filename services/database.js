@@ -14,6 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { randomBytes, scryptSync } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
@@ -61,10 +62,25 @@ function initializeSchema(db) {
       created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
     );
+
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+      password_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
+
+    CREATE TABLE IF NOT EXISTS user_sessions (
+      token TEXT PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+      expires_at TEXT NOT NULL
+    );
   `);
 
-  // Başlangıç verisi yalnızca veritabanı ilk kez hazırlanırken tek sefer eklenir.
-  // Böylece kullanıcı tüm kayıtları silerse silinen kayıt tekrar geri gelmez.
+  // Başlangıç bakım kaydı yalnızca veritabanı ilk kez hazırlanırken tek sefer eklenir.
   const seeded = db.prepare('SELECT value FROM db_meta WHERE key = ?').get('user_logs_seeded');
   if (!seeded) {
     const existingCount = db.prepare('SELECT COUNT(*) AS count FROM user_maintenance_logs').get().count;
@@ -87,6 +103,21 @@ function initializeSchema(db) {
       );
     }
     db.prepare('INSERT OR REPLACE INTO db_meta (key, value) VALUES (?, ?)').run('user_logs_seeded', '1');
+  }
+
+  // Sunumda hızlı giriş testi için tek seferlik varsayılan üye kaydı (demo@pitstop.com / pitstop123)
+  const usersSeeded = db.prepare('SELECT value FROM db_meta WHERE key = ?').get('default_user_seeded');
+  if (!usersSeeded) {
+    const userCount = db.prepare('SELECT COUNT(*) AS count FROM users').get().count;
+    if (userCount === 0) {
+      const salt = randomBytes(16).toString('hex');
+      const derived = scryptSync('pitstop123', salt, 64).toString('hex');
+      db.prepare(`
+        INSERT INTO users (name, email, password_hash)
+        VALUES (?, ?, ?)
+      `).run('PitStop Demo Sürücü', 'demo@pitstop.com', `${salt}:${derived}`);
+    }
+    db.prepare('INSERT OR REPLACE INTO db_meta (key, value) VALUES (?, ?)').run('default_user_seeded', '1');
   }
 }
 
